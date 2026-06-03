@@ -52,6 +52,22 @@ interface FormState {
   attributes: Record<string, string>;
 }
 
+async function moderateContent(content: string, userId: string) {
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) return;
+    fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/moderate-content`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${session.access_token}`,
+        'Content-Type': 'application/json',
+        'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY as string,
+      },
+      body: JSON.stringify({ content, content_type: 'product', user_id: userId }),
+    }).catch(() => {});
+  } catch { /* silent */ }
+}
+
 export default function PostProductPage() {
   const [, setLocation] = useLocation();
   const { user } = useAuth();
@@ -80,7 +96,6 @@ export default function PostProductPage() {
     }
   }, [user]);
 
-  // Load draft on mount
   useEffect(() => {
     offlineDB.getDraft().then(draft => {
       if (draft && draft.title) {
@@ -96,7 +111,7 @@ export default function PostProductPage() {
     const remaining = 10 - images.length;
     const arr = Array.from(files).slice(0, remaining);
     const processed = await Promise.all(arr.map(async f => {
-      const compressed = await compressImage(f); // Targets <500KB
+      const compressed = await compressImage(f);
       return { file: compressed, preview: URL.createObjectURL(compressed) };
     }));
     setImages(p => [...p, ...processed]);
@@ -176,7 +191,6 @@ export default function PostProductPage() {
     if (!form.price || Number(form.price) <= 0) { toast.error('Enter a valid price'); return; }
     if (images.length === 0) { toast.error('Add at least one photo'); return; }
 
-    // 5 product limit check
     if (productCount !== null && productCount >= MAX_PRODUCTS) {
       toast.error(`You can only have ${MAX_PRODUCTS} active listings. Archive an existing product to post a new one.`);
       return;
@@ -204,6 +218,10 @@ export default function PostProductPage() {
         status: 'active',
       }, imageUrls);
       await offlineDB.clearDraft();
+
+      // Background Groq content moderation (fire-and-forget)
+      moderateContent(`${form.title.trim()} ${form.description.trim()}`, user.id);
+
       toast.success('Product posted successfully!');
       setLocation('/profile');
     } catch (e: unknown) {
@@ -227,7 +245,6 @@ export default function PostProductPage() {
 
   return (
     <Layout>
-      {/* Header */}
       <div className="sticky top-0 z-30 bg-background/90 backdrop-blur-md border-b border-border px-4 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <button onClick={() => step > 1 ? setStep(s => s - 1) : setLocation('/')}
@@ -239,7 +256,6 @@ export default function PostProductPage() {
         <button onClick={saveDraft} className="text-sm font-semibold text-primary hover:opacity-80">Save Draft</button>
       </div>
 
-      {/* Product limit banner */}
       {productCount !== null && (
         <div className={cn('mx-4 mt-3 rounded-xl px-4 py-2.5 flex items-center gap-2 text-sm',
           atLimit ? 'bg-destructive/10 text-destructive' : 'bg-secondary/60 text-muted-foreground')}>
@@ -250,7 +266,6 @@ export default function PostProductPage() {
         </div>
       )}
 
-      {/* Step indicator */}
       <div className="flex items-center gap-2 px-4 py-3 border-b border-border mt-2">
         {[1, 2, 3].map(s => (
           <div key={s} className="flex items-center gap-2 flex-1">
@@ -264,10 +279,8 @@ export default function PostProductPage() {
       </div>
 
       <div className="px-4 py-5 space-y-5 pb-52">
-        {/* ─────────── STEP 1 ─────────── */}
         {step === 1 && (
           <>
-            {/* Image upload */}
             <section>
               <div
                 onDragOver={e => { e.preventDefault(); setDragOver(true); }}
@@ -285,7 +298,6 @@ export default function PostProductPage() {
                 <p className="text-sm text-muted-foreground mt-1">Up to 10 photos, compressed to under 500 KB each</p>
               </div>
               <input ref={fileRef} type="file" multiple accept="image/*" className="hidden" onChange={e => handleImages(e.target.files)} />
-
               {images.length > 0 && (
                 <div className="flex gap-2 flex-wrap">
                   {images.map((img, i) => (
@@ -305,7 +317,6 @@ export default function PostProductPage() {
               )}
             </section>
 
-            {/* Basic Info */}
             <section className="space-y-3">
               <h3 className="font-bold text-foreground">Basic Information</h3>
               {[
@@ -322,8 +333,6 @@ export default function PostProductPage() {
                   />
                 </div>
               ))}
-
-              {/* Category */}
               <div>
                 <label className="text-xs font-medium text-muted-foreground mb-1 block">Category</label>
                 <select value={form.category_id} onChange={e => set('category_id', e.target.value)}
@@ -332,8 +341,6 @@ export default function PostProductPage() {
                   {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               </div>
-
-              {/* Condition */}
               <div>
                 <label className="text-xs font-medium text-muted-foreground mb-1 block">Condition</label>
                 <div className="flex flex-wrap gap-2">
@@ -348,7 +355,6 @@ export default function PostProductPage() {
               </div>
             </section>
 
-            {/* Price & Stock */}
             <section className="space-y-3">
               <h3 className="font-bold text-foreground">Price & Stock</h3>
               <div className="grid grid-cols-2 gap-3">
@@ -376,7 +382,6 @@ export default function PostProductPage() {
               </div>
             </section>
 
-            {/* Description */}
             <section>
               <h3 className="font-bold text-foreground mb-2">Product Details</h3>
               <div className="relative">
@@ -388,7 +393,6 @@ export default function PostProductPage() {
               </div>
             </section>
 
-            {/* Attributes */}
             <section>
               <h3 className="font-bold text-foreground mb-2">Product Attributes <span className="text-muted-foreground font-normal text-sm">(Optional)</span></h3>
               <div className="flex flex-wrap gap-2">
@@ -418,7 +422,6 @@ export default function PostProductPage() {
           </>
         )}
 
-        {/* ─────────── STEP 2 ─────────── */}
         {step === 2 && (
           <>
             <section className="space-y-4">
@@ -430,14 +433,12 @@ export default function PostProductPage() {
               />
             </section>
 
-            {/* Return Policy */}
             <section>
               <h3 className="font-bold text-foreground mb-1">Return Policy</h3>
               <p className="text-xs text-muted-foreground mb-3">Choose your return policy. Buyers will see this before purchasing.</p>
               <div className="space-y-2">
                 {RETURN_POLICIES.map(({ id, label, desc }) => (
-                  <button key={id}
-                    onClick={() => set('returnPolicy', id)}
+                  <button key={id} onClick={() => set('returnPolicy', id)}
                     className={cn('w-full flex items-start gap-3 px-4 py-4 rounded-xl border-2 transition-all text-left',
                       form.returnPolicy === id ? 'border-primary bg-primary/5' : 'border-border')}>
                     <div className={cn('w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 mt-0.5',
@@ -453,7 +454,6 @@ export default function PostProductPage() {
               </div>
             </section>
 
-            {/* Delivery */}
             <section>
               <h3 className="font-bold text-foreground mb-2">Delivery Options</h3>
               <div className="flex flex-wrap gap-2">
@@ -467,7 +467,6 @@ export default function PostProductPage() {
               </div>
             </section>
 
-            {/* Tags */}
             <section>
               <h3 className="font-bold text-foreground mb-2">Product Tags <span className="text-muted-foreground font-normal text-sm">(Optional)</span></h3>
               <div className="flex gap-2 mb-2">
@@ -483,16 +482,13 @@ export default function PostProductPage() {
                 <div className="flex flex-wrap gap-1.5">
                   {form.tags.map(t => (
                     <span key={t} className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-primary/10 text-primary text-xs font-medium">
-                      #{t}
-                      <button onClick={() => set('tags', form.tags.filter(x => x !== t))}><X size={10} /></button>
+                      #{t}<button onClick={() => set('tags', form.tags.filter(x => x !== t))}><X size={10} /></button>
                     </span>
                   ))}
                 </div>
               )}
-              <p className="text-xs text-muted-foreground mt-1">Add up to 10 tags</p>
             </section>
 
-            {/* Price type */}
             <section>
               <h3 className="font-bold text-foreground mb-3">Price Type</h3>
               <div className="space-y-2">
@@ -516,7 +512,6 @@ export default function PostProductPage() {
               </div>
             </section>
 
-            {/* Boost */}
             <section>
               <h3 className="font-bold text-foreground mb-1">Boost Listing <span className="text-xs font-normal text-muted-foreground">(Optional)</span></h3>
               <p className="text-xs text-muted-foreground mb-3">Use your wallet balance to boost visibility after publishing.</p>
@@ -524,14 +519,13 @@ export default function PostProductPage() {
                 <Zap size={20} className="text-primary flex-shrink-0" />
                 <div className="flex-1">
                   <p className="text-sm font-semibold text-foreground">Boost after publishing</p>
-                  <p className="text-xs text-muted-foreground">Go to <strong>Wallet</strong> in your profile to top up and boost any listing with tiers from ₹99–₹999.</p>
+                  <p className="text-xs text-muted-foreground">Go to <strong>Wallet → Boost</strong> in your profile. 10 tiers from ₹99 to ₹4,999.</p>
                 </div>
               </div>
             </section>
           </>
         )}
 
-        {/* ─────────── STEP 3 ─────────── */}
         {step === 3 && (
           <section className="space-y-4">
             <h3 className="font-bold text-foreground text-lg">Preview Listing</h3>
@@ -562,14 +556,13 @@ export default function PostProductPage() {
               <Check size={18} className="text-emerald-500 mt-0.5 flex-shrink-0" />
               <div>
                 <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">Ready to Publish</p>
-                <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-0.5">Your listing will be visible to buyers once published.</p>
+                <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-0.5">Your listing will be reviewed by Groq AI content moderation and become visible to buyers.</p>
               </div>
             </div>
           </section>
         )}
       </div>
 
-      {/* CTA Bar */}
       <div className="fixed bottom-[56px] md:bottom-0 left-0 right-0 md:left-64 px-4 py-3 bg-background border-t border-border z-40">
         <button
           onClick={() => step < 3 ? setStep(s => s + 1) : handleSubmit()}

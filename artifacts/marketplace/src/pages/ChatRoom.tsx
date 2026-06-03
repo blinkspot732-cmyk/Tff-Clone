@@ -21,15 +21,8 @@ function MapPreview({ lat, lng }: { lat: number; lng: number }) {
   const mapsUrl = `https://www.google.com/maps?q=${lat},${lng}`;
   return (
     <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="block rounded-2xl overflow-hidden border border-border relative group">
-      <img
-        src={staticMap}
-        alt="Location"
-        className="w-[200px] h-[120px] object-cover"
-        onError={e => {
-          // Fallback to plain link if static map fails
-          (e.target as HTMLImageElement).style.display = 'none';
-        }}
-      />
+      <img src={staticMap} alt="Location" className="w-[200px] h-[120px] object-cover"
+        onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
       <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
         <div className="bg-white/90 rounded-xl px-3 py-1.5 flex items-center gap-1.5 text-xs font-semibold text-foreground opacity-0 group-hover:opacity-100 transition-opacity">
           <ExternalLink size={12} />Open Maps
@@ -42,6 +35,22 @@ function MapPreview({ lat, lng }: { lat: number; lng: number }) {
       </div>
     </a>
   );
+}
+
+async function moderateMessage(content: string, chatId: string, userId: string) {
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) return;
+    fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/moderate-content`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${session.access_token}`,
+        'Content-Type': 'application/json',
+        'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY as string,
+      },
+      body: JSON.stringify({ content, content_type: 'message', user_id: userId, chat_id: chatId }),
+    }).catch(() => {});
+  } catch { /* silent */ }
 }
 
 export default function ChatRoomPage() {
@@ -113,6 +122,8 @@ export default function ChatRoomPage() {
     setText('');
     try {
       await sendMessage(chatId!, content);
+      // Background Groq message moderation (fire-and-forget)
+      moderateMessage(content, chatId!, user!.id);
     } catch { toast.error('Could not send'); setText(content); }
     finally { setSending(false); }
   };
@@ -146,7 +157,7 @@ export default function ChatRoomPage() {
     const amount = Number(offerAmount);
     if (!amount || amount <= 0) { toast.error('Enter a valid amount'); return; }
     try {
-      await sendOfferMessage(chatId!, amount * 100); // convert rupees to paise
+      await sendOfferMessage(chatId!, amount * 100);
       setShowOffer(false);
       setOfferAmount('');
     } catch { toast.error('Could not send offer'); }
@@ -166,7 +177,6 @@ export default function ChatRoomPage() {
 
   return (
     <div className="flex flex-col h-screen bg-background md:ml-64">
-      {/* Header */}
       <div className="flex-shrink-0 flex items-center gap-3 px-4 py-3 bg-background/90 backdrop-blur-md border-b border-border">
         <button onClick={() => setLocation('/chats')} className="w-9 h-9 rounded-xl bg-secondary flex items-center justify-center flex-shrink-0">
           <ArrowLeft size={18} />
@@ -188,7 +198,6 @@ export default function ChatRoomPage() {
         )}
       </div>
 
-      {/* Product reference banner */}
       {chat?.products && (
         <div className="flex-shrink-0 flex items-center gap-3 px-4 py-2 bg-secondary/60 border-b border-border">
           {(chat.products.product_images ?? []).sort((a, b) => a.sort_order - b.sort_order)[0] && (
@@ -201,7 +210,6 @@ export default function ChatRoomPage() {
         </div>
       )}
 
-      {/* Messages */}
       <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
         {messages.map(msg => {
           const mine = msg.sender_id === user.id;
@@ -209,22 +217,16 @@ export default function ChatRoomPage() {
           return (
             <div key={msg.id} className={cn('flex', mine ? 'justify-end' : 'justify-start')}>
               <div className={cn('max-w-[78%] space-y-1', mine ? 'items-end' : 'items-start', 'flex flex-col')}>
-
-                {/* Image message */}
                 {msg.kind === 'image' && msg.image_url && (
                   <div className={cn('rounded-2xl overflow-hidden', mine ? 'rounded-tr-sm' : 'rounded-tl-sm')}>
                     <img src={msg.image_url} alt="sent image" className="max-w-[220px] max-h-[220px] object-cover" />
                   </div>
                 )}
-
-                {/* Location message */}
                 {msg.kind === 'location' && msg.latitude != null && msg.longitude != null && (
                   <div className={cn(mine ? 'rounded-tr-sm' : 'rounded-tl-sm')}>
                     <MapPreview lat={msg.latitude} lng={msg.longitude} />
                   </div>
                 )}
-
-                {/* Offer message */}
                 {msg.kind === 'offer' && (
                   <div className={cn('px-4 py-3 rounded-2xl border-2 min-w-[180px]', mine ? 'border-primary/30 bg-primary/10 rounded-tr-sm' : 'border-emerald-200 bg-emerald-50 dark:bg-emerald-950 rounded-tl-sm')}>
                     <div className="flex items-center gap-2 mb-1.5">
@@ -247,15 +249,11 @@ export default function ChatRoomPage() {
                     )}
                   </div>
                 )}
-
-                {/* Text message */}
                 {msg.kind === 'text' && msg.body && (
                   <div className={cn('px-4 py-2.5 rounded-2xl text-sm', mine ? 'bg-primary text-white rounded-tr-sm' : 'bg-white dark:bg-card border border-border text-foreground rounded-tl-sm')}>
                     {msg.body}
                   </div>
                 )}
-
-                {/* Timestamp + read receipt */}
                 <div className={cn('flex items-center gap-1 px-1', mine ? 'justify-end' : 'justify-start')}>
                   <span className="text-[10px] text-muted-foreground">{format(new Date(msg.created_at), 'h:mm a')}</span>
                   {mine && (isRead ? <CheckCheck size={11} className="text-primary" /> : <Check size={11} className="text-muted-foreground" />)}
@@ -264,8 +262,6 @@ export default function ChatRoomPage() {
             </div>
           );
         })}
-
-        {/* Typing indicator */}
         {partnerTyping && (
           <div className="flex justify-start">
             <div className="bg-white dark:bg-card border border-border rounded-2xl rounded-tl-sm px-4 py-3 flex gap-1 items-center">
@@ -276,7 +272,6 @@ export default function ChatRoomPage() {
         <div ref={bottomRef} />
       </div>
 
-      {/* Offer input panel */}
       {showOffer && (
         <div className="flex-shrink-0 px-4 py-3 bg-secondary/80 border-t border-border space-y-2">
           <div className="flex items-center justify-between">
@@ -286,51 +281,34 @@ export default function ChatRoomPage() {
           <div className="flex gap-2">
             <div className="flex-1 relative">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground font-medium text-sm">₹</span>
-              <input
-                value={offerAmount}
-                onChange={e => setOfferAmount(e.target.value)}
-                type="number"
-                placeholder="Amount"
-                className="w-full pl-7 pr-4 py-2.5 rounded-xl border border-input bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
-              />
+              <input value={offerAmount} onChange={e => setOfferAmount(e.target.value)} type="number" placeholder="Amount"
+                className="w-full pl-7 pr-4 py-2.5 rounded-xl border border-input bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary/40" />
             </div>
             <button onClick={handleOffer} className="px-4 py-2.5 rounded-xl bg-primary text-white text-sm font-semibold">Send</button>
           </div>
         </div>
       )}
 
-      {/* Input bar */}
       <div className="flex-shrink-0 flex items-end gap-2 px-4 py-3 bg-background border-t border-border" style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}>
         <input ref={fileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleImage} />
         <button onClick={() => fileRef.current?.click()} title="Send image" className="w-9 h-9 rounded-xl bg-secondary flex items-center justify-center flex-shrink-0 hover:bg-secondary/80 transition-colors">
           <Image size={16} className="text-muted-foreground" />
         </button>
-        <button
-          onClick={handleLocation}
-          title="Share location"
-          disabled={gettingLocation}
-          className={cn('w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors', gettingLocation ? 'bg-primary/20 text-primary' : 'bg-secondary hover:bg-secondary/80')}
-        >
+        <button onClick={handleLocation} title="Share location" disabled={gettingLocation}
+          className={cn('w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors', gettingLocation ? 'bg-primary/20 text-primary' : 'bg-secondary hover:bg-secondary/80')}>
           <Navigation size={16} className={cn('text-muted-foreground', gettingLocation && 'text-primary animate-pulse')} />
         </button>
         <button onClick={() => setShowOffer(true)} title="Send offer" className="w-9 h-9 rounded-xl bg-secondary flex items-center justify-center flex-shrink-0 hover:bg-secondary/80 transition-colors">
           <Tag size={16} className="text-muted-foreground" />
         </button>
         <div className="flex-1 relative">
-          <textarea
-            value={text}
-            onChange={e => { setText(e.target.value); handleTyping(); }}
+          <textarea value={text} onChange={e => { setText(e.target.value); handleTyping(); }}
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
-            placeholder="Type a message..."
-            rows={1}
-            className="w-full px-4 py-2.5 rounded-xl border border-input bg-secondary/40 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 text-sm resize-none max-h-24"
-          />
+            placeholder="Type a message..." rows={1}
+            className="w-full px-4 py-2.5 rounded-xl border border-input bg-secondary/40 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 text-sm resize-none max-h-24" />
         </div>
-        <button
-          onClick={handleSend}
-          disabled={!text.trim() || sending}
-          className="w-9 h-9 rounded-xl bg-primary flex items-center justify-center flex-shrink-0 disabled:opacity-50 transition-all active:scale-95"
-        >
+        <button onClick={handleSend} disabled={!text.trim() || sending}
+          className="w-9 h-9 rounded-xl bg-primary flex items-center justify-center flex-shrink-0 disabled:opacity-50 transition-all active:scale-95">
           <Send size={16} className="text-white" />
         </button>
       </div>

@@ -1,0 +1,2 @@
+- [Supabase CLI edge function deploy](supabase-edge-fn-deploy.md) — must use `--use-api` flag in Replit sandbox (Docker has no network access)
+- [Supabase DB direct psql](supabase-db-psql.md) — use `PGPASSWORD='...' psql "postgresql://..."` for migrations when `supabase db push` is blocked by interactive password prompt

@@ -33,3 +33,9 @@ externalPort = 3000
 
 [nix]
 channel = "stable-25_05"
+
+[userenv]
+
+[userenv.shared]
+VITE_PAYSTACK_PUBLIC_KEY = "pk_live_eac6ab6a2694dc6cab6ff5bfdfeb3d46c1ada852"
+VITE_PAYPAL_CLIENT_ID = "Adinz0qA7edjXrpqq9p4O5HvPY9pqmjMxY6d10iq5od9CeOXTFJkubLY-8Sv1a-AcZP9RI_j4v8FZSBP"
