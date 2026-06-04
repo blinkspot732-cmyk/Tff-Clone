@@ -45,12 +45,8 @@ Deno.serve(async (req: Request) => {
         // Mark transaction completed
         await supabase.from('wallet_transactions').update({ status: 'completed' }).eq('id', tx.id);
 
-        // Credit wallet
-        await supabase.from('seller_wallets')
-          .upsert({ user_id: tx.user_id, balance_cents: amountCents, total_earned_cents: amountCents }, { onConflict: 'user_id', ignoreDuplicates: false });
-
-        // Use RPC-style update
-        await supabase.rpc('increment_wallet', { p_user_id: tx.user_id, p_amount: amountCents }).then(() => {});
+        // Credit wallet via atomic RPC (prevents double-write)
+        await supabase.rpc('increment_wallet', { p_user_id: tx.user_id, p_amount: amountCents });
 
         // Notify user
         await supabase.from('notifications').insert({
