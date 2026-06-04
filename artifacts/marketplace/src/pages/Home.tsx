@@ -9,6 +9,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Link } from 'wouter';
 import type { Product } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
+import { CurrencyPicker } from '@/components/CurrencyPicker';
 
 const CATEGORIES = [
   { id: 'popular', label: 'Popular', icon: Star },
@@ -73,6 +74,7 @@ export default function HomePage() {
             <span className="text-lg font-bold text-foreground font-['Poppins']">Marketplace</span>
           </div>
           <div className="flex items-center gap-2">
+            <CurrencyPicker compact />
             <Link href="/notifications">
               <button data-testid="button-notifications" className="relative w-9 h-9 rounded-xl bg-secondary flex items-center justify-center hover:bg-secondary/80 transition-colors">
                 <Bell size={18} className="text-foreground" />

@@ -8,7 +8,7 @@ import { avatarUrl } from '@/services/users';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import type { Product } from '@/lib/supabase';
-import { formatPrice } from '@/lib/supabase';
+import { useCurrency } from '@/contexts/CurrencyContext';
 
 interface ProductCardProps {
   product: Product;
@@ -17,6 +17,7 @@ interface ProductCardProps {
 
 export function ProductCard({ product, onFavoriteChange }: ProductCardProps) {
   const { user } = useAuth();
+  const { format: formatC } = useCurrency();
   const [favorited, setFavorited] = useState(product.is_favorited ?? false);
   const [likeCount, setLikeCount] = useState(product.favorite_count ?? 0);
   const [toggling, setToggling] = useState(false);
@@ -92,11 +93,11 @@ export function ProductCard({ product, onFavoriteChange }: ProductCardProps) {
 
           <div className="flex items-baseline gap-1.5">
             <span className="text-sm font-bold text-primary">
-              {formatPrice(product.price_cents, product.currency)}
+              {formatC(product.price_cents)}
             </span>
             {hasDiscount && (
               <span className="text-xs text-muted-foreground line-through">
-                {formatPrice(product.original_price_cents!, product.currency)}
+                {formatC(product.original_price_cents!)}
               </span>
             )}
           </div>

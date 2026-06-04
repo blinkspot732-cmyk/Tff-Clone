@@ -3,7 +3,7 @@ import { useLocation } from 'wouter';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Eye, EyeOff, ShoppingBag, Mail, Lock, KeyRound } from 'lucide-react';
+import { Eye, EyeOff, ShoppingBag, Mail, Lock, KeyRound, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import { signIn, signInWithGoogle, resetPassword, sendEmailOTP, verifyEmailOTP } from '@/services/auth';
 import { getDeviceFingerprint } from '@/lib/deviceFingerprint';
@@ -14,7 +14,7 @@ import { supabase } from '@/lib/supabase';
 
 const ATTEMPT_KEY = 'mp_login_attempts';
 const MAX_ATTEMPTS = 3;
-const LOCKOUT_WINDOW_MS = 30 * 60 * 1000; // 30 min
+const LOCKOUT_WINDOW_MS = 30 * 60 * 1000;
 
 interface AttemptRecord { count: number; ts: number; email: string }
 
@@ -45,6 +45,7 @@ export default function Login() {
   const [otpEmail, setOtpEmail] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [otpLoading, setOtpLoading] = useState(false);
+  const [otpSending, setOtpSending] = useState(false);
   const [otpReason, setOtpReason] = useState<'lockout' | 'new-device'>('lockout');
 
   const { register, handleSubmit, formState: { errors }, getValues } = useForm<FormData>({
@@ -62,14 +63,12 @@ export default function Login() {
     const rec = getAttempts();
     const now = Date.now();
 
-    // Reset stale attempts
     if (rec.email !== data.email || now - rec.ts > LOCKOUT_WINDOW_MS) {
       clearAttempts();
     }
 
     const fresh = getAttempts();
     if (fresh.count >= MAX_ATTEMPTS) {
-      // Already locked out — send OTP
       setOtpEmail(data.email);
       setOtpReason('lockout');
       setLoading(true);
@@ -87,21 +86,21 @@ export default function Login() {
       const result = await signIn(data.email, data.password);
       clearAttempts();
 
-      // Check if device is registered
       const fp = await getDeviceFingerprint();
       const userId = result.user?.id;
       if (userId) {
         const registered = await isDeviceRegistered(fp, userId);
         if (!registered) {
-          // New device — require OTP
+          // New device — require OTP before allowing access
           setOtpEmail(data.email);
           setOtpReason('new-device');
           await sendEmailOTP(data.email);
           setMode('device-otp');
-          toast.info('New device detected. Check your email for a verification code.');
-          // Store temp for device registration
+          toast.info('New device detected. Check your email for a verification code.', { duration: 6000 });
           sessionStorage.setItem('pending_fp', fp);
           sessionStorage.setItem('pending_uid', userId);
+          // Sign out to prevent bypassing device OTP
+          await supabase.auth.signOut();
           return;
         }
       }
@@ -109,7 +108,6 @@ export default function Login() {
       setLocation('/');
     } catch (e: unknown) {
       const msg = (e as Error).message || 'Invalid credentials';
-      // Increment attempt counter
       const cur = getAttempts();
       const newCount = (cur.email === data.email ? cur.count : 0) + 1;
       setAttempts({ count: newCount, ts: Date.now(), email: data.email });
@@ -122,7 +120,7 @@ export default function Login() {
         try {
           await sendEmailOTP(data.email);
           setMode('otp');
-          toast.warning('Account temporarily locked. We emailed you a one-time code — we noticed unusual activity on your account.');
+          toast.warning('Account temporarily locked. We emailed you a one-time code.');
         } catch { toast.error(msg); }
       }
     } finally {
@@ -142,28 +140,46 @@ export default function Login() {
   };
 
   const handleOTPVerify = async () => {
-    if (otpCode.length < 6) { toast.error('Enter the 6-digit code'); return; }
+    if (otpCode.length < 6) { toast.error('Enter the full verification code'); return; }
     setOtpLoading(true);
     try {
       await verifyEmailOTP(otpEmail, otpCode);
       clearAttempts();
+
       if (otpReason === 'new-device') {
+        // Re-sign in since we signed out to prevent bypass
         const fp = sessionStorage.getItem('pending_fp') ?? '';
         const uid = sessionStorage.getItem('pending_uid') ?? '';
-        if (fp && uid) await registerDevice(fp, uid);
+        if (fp && uid) {
+          await registerDevice(fp, uid);
+        }
         sessionStorage.removeItem('pending_fp');
         sessionStorage.removeItem('pending_uid');
+        toast.success('Device verified! Please sign in again.');
+        setMode('login');
+        setOtpCode('');
+        return;
       }
+
       toast.success('Verified! Signing you in…');
       setLocation('/');
     } catch (e: unknown) { toast.error((e as Error).message || 'Invalid or expired code'); }
     finally { setOtpLoading(false); }
   };
 
+  const handleResendOTP = async () => {
+    if (!otpEmail) return;
+    setOtpSending(true);
+    try {
+      await sendEmailOTP(otpEmail);
+      toast.success('New code sent to your email');
+    } catch { toast.error('Could not resend code'); }
+    finally { setOtpSending(false); }
+  };
+
   const handleGoogle = async () => {
     try {
       await signInWithGoogle();
-      // Redirect handled by OAuth provider
     } catch (e: unknown) {
       toast.error((e as Error).message || 'Google sign-in failed');
     }
@@ -172,7 +188,6 @@ export default function Login() {
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
       <div className="w-full max-w-md">
-        {/* Logo */}
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-primary shadow-lg shadow-primary/30 mb-4">
             <ShoppingBag size={30} className="text-white" />
@@ -198,37 +213,69 @@ export default function Login() {
             </div>
           )}
 
-          {/* ── OTP Verification ── */}
-          {(mode === 'otp' || mode === 'device-otp') && (
+          {/* ── Lockout OTP (bypassable — can go back) ── */}
+          {mode === 'otp' && (
             <div className="space-y-4">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center flex-shrink-0">
                   <KeyRound size={20} className="text-amber-600" />
                 </div>
                 <div>
-                  <h2 className="font-semibold text-foreground">
-                    {mode === 'device-otp' ? 'New device detected' : 'Unusual activity detected'}
-                  </h2>
-                  <p className="text-xs text-muted-foreground">
-                    {mode === 'device-otp'
-                      ? 'We noticed a sign-in from a new device.'
-                      : 'Too many failed sign-in attempts on your account.'}
-                  </p>
+                  <h2 className="font-semibold text-foreground">Account temporarily locked</h2>
+                  <p className="text-xs text-muted-foreground">Too many failed sign-in attempts.</p>
                 </div>
               </div>
               <div className="bg-amber-50 dark:bg-amber-950/30 rounded-xl p-4 text-sm text-amber-700 dark:text-amber-300">
                 We sent a one-time code to <strong>{otpEmail}</strong>. Enter it below to verify it's you.
               </div>
-              <input type="text" inputMode="numeric" maxLength={6} placeholder="6-digit code"
+              <input type="text" inputMode="numeric" maxLength={8} placeholder="Verification code"
                 value={otpCode} onChange={e => setOtpCode(e.target.value.replace(/\D/g, ''))}
                 className="w-full text-center text-2xl font-bold tracking-widest px-4 py-4 rounded-xl border border-input bg-secondary/40 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40" />
               <button onClick={handleOTPVerify} disabled={otpLoading} className="w-full btn-primary">
                 {otpLoading ? 'Verifying…' : 'Verify Code'}
               </button>
-              <button onClick={() => { setMode('login'); setOtpCode(''); }}
-                className="w-full text-sm text-muted-foreground hover:text-foreground transition-colors">
-                Back to Sign In
+              <div className="flex items-center justify-between text-xs">
+                <button onClick={() => { setMode('login'); setOtpCode(''); }}
+                  className="text-muted-foreground hover:text-foreground transition-colors">
+                  Back to Sign In
+                </button>
+                <button onClick={handleResendOTP} disabled={otpSending} className="text-primary font-medium">
+                  {otpSending ? 'Sending…' : 'Resend code'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* ── Device OTP — NON-BYPASSABLE ── */}
+          {mode === 'device-otp' && (
+            <div className="space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center flex-shrink-0">
+                  <AlertTriangle size={20} className="text-blue-600" />
+                </div>
+                <div>
+                  <h2 className="font-semibold text-foreground">New device detected</h2>
+                  <p className="text-xs text-muted-foreground">Verify your identity to continue.</p>
+                </div>
+              </div>
+              <div className="bg-blue-50 dark:bg-blue-950/30 rounded-xl p-4 space-y-2">
+                <p className="text-sm text-blue-800 dark:text-blue-200 font-medium">Security check required</p>
+                <p className="text-xs text-blue-700 dark:text-blue-300">
+                  A verification code was sent to <strong>{otpEmail}</strong>. This step is required to protect your account from unauthorized access on new devices.
+                </p>
+              </div>
+              <input type="text" inputMode="numeric" maxLength={8} placeholder="Verification code"
+                value={otpCode} onChange={e => setOtpCode(e.target.value.replace(/\D/g, ''))}
+                className="w-full text-center text-2xl font-bold tracking-widest px-4 py-4 rounded-xl border-2 border-blue-200 dark:border-blue-800 bg-secondary/40 text-foreground focus:outline-none focus:ring-2 focus:ring-blue-400/40" />
+              <button onClick={handleOTPVerify} disabled={otpLoading} className="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-base transition-colors disabled:opacity-60">
+                {otpLoading ? 'Verifying…' : 'Verify & Continue'}
               </button>
+              <button onClick={handleResendOTP} disabled={otpSending} className="w-full text-sm text-primary font-medium hover:opacity-80 disabled:opacity-60">
+                {otpSending ? 'Sending…' : "Didn't receive it? Resend code"}
+              </button>
+              <p className="text-xs text-center text-muted-foreground">
+                Check your spam folder if you don't see it. The code expires in 10 minutes.
+              </p>
             </div>
           )}
 

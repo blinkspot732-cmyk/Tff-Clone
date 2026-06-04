@@ -1,2 +1,4 @@
 - [Supabase CLI edge function deploy](supabase-edge-fn-deploy.md) — must use `--use-api` flag in Replit sandbox (Docker has no network access)
 - [Supabase DB direct psql](supabase-db-psql.md) — use `PGPASSWORD='...' psql "postgresql://..."` for migrations when `supabase db push` is blocked by interactive password prompt
+- [Multi-currency architecture](multi-currency.md) — Prices stored as INR cents in DB; CurrencyContext provides display-only conversion with live rates (exchangerate-api.com) + hardcoded fallback; currency_preference column on profiles; wallet/boosts always charge in INR
+- [Device OTP non-bypass](device-otp.md) — After new device detected, call supabase.auth.signOut() immediately so session is destroyed; user must complete OTP and then sign in again; no "Back to Sign In" button in device-otp mode

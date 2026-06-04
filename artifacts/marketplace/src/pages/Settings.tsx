@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { useLocation } from 'wouter';
-import { ArrowLeft, Camera, Moon, Sun, Bell, Lock, Shield, LogOut, Trash2, Send, ChevronRight, Check, Loader2, Eye, EyeOff, Globe, Phone, MapPin, Activity } from 'lucide-react';
+import { ArrowLeft, Camera, Moon, Sun, Bell, Lock, Shield, LogOut, Trash2, Send, ChevronRight, Check, Loader2, Eye, EyeOff, Globe, Phone, MapPin, Activity, DollarSign, FileText } from 'lucide-react';
 import { Layout } from '@/components/layout/Layout';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
+import { useCurrency } from '@/contexts/CurrencyContext';
 import { updateProfile, uploadAvatar, requestVerification, avatarUrl } from '@/services/users';
 import { updatePassword, deleteAccount, signOut } from '@/services/auth';
 import { compressAvatar } from '@/lib/imageUtils';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import type { Profile } from '@/lib/supabase';
+import { CurrencyPicker } from '@/components/CurrencyPicker';
 
 type PrivacyOption = 'everyone' | 'followers' | 'nobody';
 
@@ -41,6 +43,7 @@ export default function SettingsPage() {
   const [, setLocation] = useLocation();
   const { user, profile, refreshProfile } = useAuth();
   const { dark, toggle } = useTheme();
+  const { currency, currencyInfo } = useCurrency();
   const [activeSection, setActiveSection] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [avatarLoading, setAvatarLoading] = useState(false);
@@ -155,9 +158,11 @@ export default function SettingsPage() {
   const mainSections = [
     { id: 'profile', icon: Camera, label: 'Edit Profile', desc: 'Update your name, handle, bio' },
     { id: 'privacy', icon: Eye, label: 'Privacy Settings', desc: 'Control who sees your info' },
+    { id: 'currency', icon: DollarSign, label: 'Display Currency', desc: `Currently: ${currency} (${currencyInfo.symbol})` },
     { id: 'password', icon: Lock, label: 'Change Password', desc: 'Update your account password' },
     { id: 'verify', icon: Shield, label: 'Get Verified', desc: 'Apply for verified seller badge' },
     { id: 'kyc', icon: Globe, label: 'Identity Verification (KYC)', desc: 'Submit ID to unlock full features' },
+    { id: 'legal', icon: FileText, label: 'Legal & Privacy', desc: 'Terms of Service and Privacy Policy' },
     { id: 'support', icon: Send, label: 'Help & Support', desc: 'Send us a message' },
   ];
 
@@ -193,7 +198,7 @@ export default function SettingsPage() {
           <div className="bg-white dark:bg-card rounded-2xl border border-border divide-y divide-border">
             {mainSections.map(({ id, icon: Icon, label, desc }) => (
               <button key={id}
-                onClick={() => id === 'kyc' ? setLocation('/kyc') : setActiveSection(id)}
+                onClick={() => id === 'kyc' ? setLocation('/kyc') : id === 'legal' ? setLocation('/terms') : setActiveSection(id)}
                 className="w-full flex items-center gap-3 px-4 py-4 hover:bg-secondary/40 transition-colors text-left">
                 <div className="w-10 h-10 rounded-xl bg-secondary flex items-center justify-center flex-shrink-0">
                   <Icon size={18} className="text-primary" />
@@ -283,6 +288,32 @@ export default function SettingsPage() {
               ))}
               <button onClick={handleSaveProfile} disabled={saving} className="w-full btn-primary flex items-center justify-center gap-2">
                 {saving ? <><Loader2 size={16} className="animate-spin" />Saving…</> : <><Check size={16} />Save Changes</>}
+              </button>
+            </>
+          )}
+
+          {/* ─── Display Currency ─── */}
+          {activeSection === 'currency' && (
+            <>
+              <h2 className="font-bold text-foreground">Display Currency</h2>
+              <p className="text-sm text-muted-foreground">
+                Choose which currency to display prices in. All prices are stored in INR — this setting only affects how prices are shown to you. Exchange rates update every hour.
+              </p>
+              <div className="bg-white dark:bg-card rounded-2xl border border-border p-4 space-y-4">
+                <div>
+                  <p className="text-xs font-semibold text-muted-foreground mb-2">Current selection</p>
+                  <CurrencyPicker />
+                </div>
+                <div className="bg-secondary/40 rounded-xl p-3 text-xs text-muted-foreground space-y-1">
+                  <p className="font-medium text-foreground">How it works</p>
+                  <p>• Prices are converted from INR in real-time using live exchange rates</p>
+                  <p>• Your preference is saved automatically and synced to your account</p>
+                  <p>• Wallet balances and boost costs are always charged in INR</p>
+                  <p>• PayPal checkout is processed in USD regardless of display currency</p>
+                </div>
+              </div>
+              <button onClick={() => setActiveSection(null)} className="w-full btn-primary flex items-center justify-center gap-2">
+                <Check size={16} />Done
               </button>
             </>
           )}

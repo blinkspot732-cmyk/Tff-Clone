@@ -2,6 +2,7 @@ import { Switch, Route, Router as WouterRouter } from "wouter";
 import { Toaster } from "sonner";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
+import { CurrencyProvider } from "@/contexts/CurrencyContext";
 import { PushNotificationBanner } from "@/components/ui/PushNotificationBanner";
 import HomePage from "@/pages/Home";
 import SearchPage from "@/pages/Search";
@@ -22,6 +23,7 @@ import OrdersPage from "@/pages/Orders";
 import CheckoutPage from "@/pages/Checkout";
 import SellerWalletPage from "@/pages/SellerWallet";
 import AppealsPage from "@/pages/Appeals";
+import TermsPage from "@/pages/Terms";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -47,6 +49,7 @@ function Router() {
       <Route path="/appeals" component={AppealsPage} />
       <Route path="/login" component={Login} />
       <Route path="/register" component={Register} />
+      <Route path="/terms" component={TermsPage} />
       <Route component={NotFound} />
     </Switch>
   );
@@ -56,6 +59,7 @@ function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
+        <CurrencyProvider>
         <PushNotificationBanner />
         <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
           <Router />
@@ -67,6 +71,7 @@ function App() {
             style: { fontFamily: 'Inter, sans-serif', fontSize: '14px' },
           }}
         />
+        </CurrencyProvider>
       </AuthProvider>
     </ThemeProvider>
   );

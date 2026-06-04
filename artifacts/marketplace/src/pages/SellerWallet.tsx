@@ -4,6 +4,7 @@ import { ArrowLeft, Wallet, TrendingUp, ArrowDownRight, ArrowUpRight, Plus, Load
 import { Layout } from '@/components/layout/Layout';
 import { getWallet, getTransactions, initiateTopup, initiateWithdrawal, updatePayPalEmail, getBoostTiers, applyBoost, type Wallet as WalletType, type WalletTransaction, type BoostTier } from '@/services/wallet';
 import { useAuth } from '@/contexts/AuthContext';
+import { useCurrency } from '@/contexts/CurrencyContext';
 import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -38,6 +39,7 @@ const TIER_COLORS = [
 export default function SellerWalletPage() {
   const [, setLocation] = useLocation();
   const { user } = useAuth();
+  const { format: formatC, currency } = useCurrency();
   const [wallet, setWallet] = useState<WalletType | null>(null);
   const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
   const [loading, setLoading] = useState(true);
@@ -166,6 +168,9 @@ export default function SellerWalletPage() {
               <span className="text-sm opacity-80">Available Balance</span>
             </div>
             <p className="text-4xl font-bold">₹{balanceRupees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</p>
+            {currency !== 'INR' && (
+              <p className="text-lg font-medium opacity-80 mt-0.5">≈ {formatC(wallet?.balance_cents ?? 0)}</p>
+            )}
             <div className="flex gap-4 mt-3 text-sm opacity-80">
               <span>Earned: ₹{((wallet?.total_earned_cents ?? 0) / 100).toLocaleString('en-IN')}</span>
               <span>Withdrawn: ₹{((wallet?.total_withdrawn_cents ?? 0) / 100).toLocaleString('en-IN')}</span>
@@ -281,7 +286,16 @@ export default function SellerWalletPage() {
                                 <div className="flex-1">
                                   <div className="flex items-center justify-between">
                                     <p className="font-bold text-white text-sm">{tier.name}</p>
-                                    <p className="font-bold text-white text-sm">₹{(tier.price_cents / 100).toLocaleString('en-IN')}</p>
+                                    <div className="text-right">
+                                      <p className="font-bold text-white text-sm">
+                                        {currency !== 'INR'
+                                          ? formatC(tier.price_cents)
+                                          : `₹${(tier.price_cents / 100).toLocaleString('en-IN')}`}
+                                      </p>
+                                      {currency !== 'INR' && (
+                                        <p className="text-white/70 text-[10px]">₹{(tier.price_cents / 100).toLocaleString('en-IN')} INR</p>
+                                      )}
+                                    </div>
                                   </div>
                                   <p className="text-white/80 text-xs">{tier.duration_hours >= 24 ? `${tier.duration_hours / 24} day${tier.duration_hours / 24 === 1 ? '' : 's'}` : `${tier.duration_hours}h`} · {tier.badge_label} badge</p>
                                 </div>
@@ -297,7 +311,10 @@ export default function SellerWalletPage() {
                               )}
                               {!canAfford && (
                                 <div className="px-3 py-1.5 bg-secondary/20">
-                                  <p className="text-xs text-muted-foreground">Need ₹{((tier.price_cents - (wallet?.balance_cents ?? 0)) / 100).toLocaleString('en-IN')} more</p>
+                                  <p className="text-xs text-muted-foreground">
+                                    Need ₹{((tier.price_cents - (wallet?.balance_cents ?? 0)) / 100).toLocaleString('en-IN')} more
+                                    {currency !== 'INR' && ` (≈ ${formatC(tier.price_cents - (wallet?.balance_cents ?? 0))})`}
+                                  </p>
                                 </div>
                               )}
                             </button>
@@ -319,8 +336,13 @@ export default function SellerWalletPage() {
                           </span>
                         </div>
                         <div className="flex items-center justify-between text-sm border-t border-border pt-2">
-                          <span className="font-semibold text-foreground">Cost:</span>
-                          <span className="font-bold text-primary">₹{(selectedTier.price_cents / 100).toLocaleString('en-IN')}</span>
+                          <span className="font-semibold text-foreground">Cost (INR):</span>
+                          <div className="text-right">
+                            <span className="font-bold text-primary">₹{(selectedTier.price_cents / 100).toLocaleString('en-IN')}</span>
+                            {currency !== 'INR' && (
+                              <p className="text-xs text-muted-foreground">≈ {formatC(selectedTier.price_cents)}</p>
+                            )}
+                          </div>
                         </div>
                         <div className="flex items-center justify-between text-xs text-muted-foreground">
                           <span>Balance after:</span>

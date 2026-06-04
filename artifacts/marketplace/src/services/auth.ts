@@ -7,6 +7,7 @@ export async function signUp(
   password: string,
   handle: string,
   displayName: string,
+  country?: string,
 ) {
   if (isDisposableEmail(email)) {
     throw new Error('DISPOSABLE_EMAIL');
@@ -15,7 +16,7 @@ export async function signUp(
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
-    options: { data: { handle, display_name: displayName } },
+    options: { data: { handle, display_name: displayName, country } },
   });
   if (error) throw error;
 
@@ -28,6 +29,7 @@ export async function signUp(
         handle,
         display_name: displayName,
         email,
+        country: country ?? null,
         referral_code: referralCode,
       }, { onConflict: 'id' });
     } catch (_e) {
